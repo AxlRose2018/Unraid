@@ -1,0 +1,256 @@
+services:
+  # --- AUTOMATION & UPDATES ---
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_CLEANUP=true
+      - WATCHTOWER_LABEL_ENABLE=true
+      - WATCHTOWER_SCHEDULE=0 0 3 * * *
+      - TZ=Asia/Jerusalem
+
+  # --- INDEXER MANAGEMENT ---
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /mnt/cache/appdata/prowlarr:/config
+    ports:
+      - 9696:9696
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    networks:
+      - media-net
+    environment:
+      - LOG_LEVEL=info
+      - BROWSER_TIMEOUT=120000
+      - TZ=Asia/Jerusalem
+    ports:
+      - 8191:8191
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  jackett:
+    image: lscr.io/linuxserver/jackett:latest
+    container_name: jackett
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /mnt/cache/appdata/jackett:/config
+      - /mnt/user/downloads:/downloads
+    ports:
+      - 9117:9117
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  # --- DOWNLOADS ---
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+      - WEBUI_PORT=8080
+    volumes:
+      - /mnt/cache/appdata/qbittorrent:/config
+      - /mnt/user/downloads:/downloads
+    ports:
+      - 8080:8080
+      - 6881:6881
+      - 6881:6881/udp
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  # --- THE "ARR" APPS ---
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /mnt/cache/appdata/sonarr:/config
+      - /mnt/user/media:/media
+      - /mnt/user/downloads:/downloads
+    ports:
+      - 8989:8989
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /mnt/cache/appdata/radarr:/config
+      - /mnt/user/media:/media
+      - /mnt/user/downloads:/downloads
+    ports:
+      - 7878:7878
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /mnt/cache/appdata/bazarr:/config
+      - /mnt/user/media:/media
+    ports:
+      - 6767:6767
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  # --- VIEWING ---
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    networks:
+      - media-net
+    environment:
+      - TZ=Asia/Jerusalem
+      - LOG_LEVEL=info
+    volumes:
+      - /mnt/cache/appdata/seerr:/app/config
+    ports:
+      - 5055:5055
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    container_name: jellyfin
+    networks:
+      - media-net
+    environment:
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+    volumes:
+      - /mnt/cache/appdata/jellyfin:/config
+      - /mnt/user/media:/media
+    ports:
+      - 8096:8096
+    restart: unless-stopped
+
+  # --- RETRO GAMING ---
+  romm-db:
+    image: mariadb:latest
+    container_name: romm-db
+    restart: unless-stopped
+    networks:
+      - media-net
+    environment:
+      - MARIADB_ROOT_PASSWORD=romm_root_pass
+      - MARIADB_DATABASE=romm
+      - MARIADB_USER=romm_user
+      - MARIADB_PASSWORD=romm_pass
+      - MARIADB_MYSQL_LOCALHOST_USER=1
+    volumes:
+      - /mnt/cache/appdata/romm/mysql:/var/lib/mysql
+    healthcheck:
+      # Simplified ping that doesn't rely on internal scripts being ready
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost -u root -promm_root_pass || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s # Gives the DB a full minute to initialize on Unraid
+
+  romm:
+    image: rommapp/romm:latest
+    container_name: romm
+    restart: unless-stopped
+    networks:
+      - media-net
+    environment:
+      - DB_HOST=romm-db
+      - DB_PORT=3306
+      - DB_NAME=romm
+      - DB_USER=romm_user
+      - DB_PASSWD=romm_pass # Explicit for 4.8.x: DB_PASSWD (with the D)
+      - ROMM_AUTH_SECRET_KEY=9478f69e6b54176466f284c062776c5b96495d4362b8852fcd462e593f2fcd01
+      - PUID=99
+      - PGID=100
+      - TZ=Asia/Jerusalem
+      - SCREENSCRAPER_USER=morans15
+      - SCREENSCRAPER_PASSWORD=Pantera1992
+      - RETROACHIEVEMENTS_API_KEY=J09SrutrpLOkna2crvGNXUeBnGGrYveV
+      - ENABLE_SCHEDULED_UPDATE_SCREENSCRAPER_METADATA=true
+      - RETROACHIEVEMENTS_ENABLED=true
+    ports:
+      - 8082:8080
+    volumes:
+      - /mnt/user/RetroGaming:/romm/library
+      - /mnt/cache/appdata/romm/resources:/romm/resources
+      - /mnt/cache/appdata/romm/config:/romm/config
+      - /mnt/cache/appdata/romm/assets:/romm/assets
+      - /mnt/user/RetroGaming/bios:/romm/bios
+    depends_on:
+      romm-db:
+        condition: service_healthy
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  retro-assembly:
+    image: arianrhodsandlot/retroassembly:latest
+    container_name: retro-assembly
+    restart: unless-stopped
+    networks:
+      - media-net
+    environment:
+      - TZ=Asia/Jerusalem
+    ports:
+      - 4235:8000
+    volumes:
+      - /mnt/cache/appdata/retro-assembly:/app/data
+      - /mnt/user/RetroGaming/roms:/app/roms:ro
+      - /mnt/user/RetroGaming/bios:/bios
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+networks:
+  media-net:
+    driver: bridge
